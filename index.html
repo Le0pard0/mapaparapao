@@ -1,0 +1,1509 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Un mapa interactivo de los lugares especiales compartidos en pareja.">
+  <title>Nuestros lugares</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <style>
+    :root {
+      --sky: #8ecae6;
+      --sky-deep: #5aa9cf;
+      --blush: #f4b6c2;
+      --blush-soft: #fde8ec;
+      --cream: #fffaf8;
+      --ink: #3d3240;
+      --ink-muted: #6f6472;
+      --card: rgba(255, 250, 248, 0.96);
+      --shadow: 0 10px 30px rgba(61, 50, 64, 0.14);
+      --shadow-soft: 0 4px 14px rgba(61, 50, 64, 0.10);
+      --radius: 18px;
+      --transition: 220ms ease;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      color: var(--ink);
+      background: linear-gradient(180deg, #eef8fd 0%, #fff6f7 100%);
+      overflow: hidden;
+    }
+
+    body {
+      min-height: 100%;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      padding: 0;
+      margin: 0;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button:focus-visible,
+    .place-item:focus-visible,
+    a:focus-visible {
+      outline: 3px solid var(--sky-deep);
+      outline-offset: 3px;
+    }
+
+    .app {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      isolation: isolate;
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      background: #dbeef7;
+    }
+
+    /* Floating header card */
+    .header-card {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      z-index: 500;
+      background: var(--card);
+      border: 1px solid rgba(142, 202, 230, 0.35);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 14px 16px 12px 16px;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      max-width: 520px;
+    }
+
+    .header-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #4f8fab;
+      margin-bottom: 4px;
+    }
+
+    .eyebrow-icon {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 auto;
+    }
+
+    .title {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.7rem;
+      line-height: 1.15;
+      color: #3a2d3a;
+      letter-spacing: 0.01em;
+    }
+
+    .subtitle {
+      margin: 6px 0 0 0;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      color: var(--ink-muted);
+      max-width: 38ch;
+    }
+
+    .header-meta {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .count-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #5a4a5a;
+      background: #f7eef1;
+      border: 1px solid #f0d9df;
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+
+    .count-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--blush);
+      flex: 0 0 auto;
+    }
+
+    .header-accent {
+      width: 44px;
+      height: 44px;
+      flex: 0 0 auto;
+      color: #f0aebd;
+      filter: drop-shadow(0 2px 4px rgba(244, 182, 194, 0.35));
+      align-self: flex-start;
+    }
+
+    /* Controls */
+    .map-controls {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 500;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .control-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 14px;
+      background: var(--card);
+      border: 1px solid rgba(142, 202, 230, 0.35);
+      border-radius: 14px;
+      box-shadow: var(--shadow-soft);
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #4a3f4b;
+      transition: transform var(--transition), background-color var(--transition), box-shadow var(--transition);
+      white-space: nowrap;
+    }
+
+    .control-btn:hover {
+      transform: translateY(-1px);
+      background: #ffffff;
+      box-shadow: var(--shadow);
+    }
+
+    .control-btn:active {
+      transform: translateY(0);
+    }
+
+    .control-btn[aria-pressed="true"] {
+      background: #eef8fc;
+      border-color: #b9dced;
+      color: #3a7fa3;
+    }
+
+    .control-icon {
+      font-size: 1rem;
+      line-height: 1;
+    }
+
+    /* Places panel */
+    .places-panel {
+      position: absolute;
+      z-index: 500;
+      background: var(--card);
+      border: 1px solid rgba(142, 202, 230, 0.35);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: transform var(--transition);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid rgba(61, 50, 64, 0.08);
+      background: linear-gradient(180deg, rgba(255,255,255,0.5), rgba(253,232,236,0.25));
+      flex: 0 0 auto;
+    }
+
+    .panel-title-wrap {
+      min-width: 0;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.1rem;
+      color: #3a2d3a;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-sub {
+      margin: 3px 0 0 0;
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+    }
+
+    .panel-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: #f7f1f3;
+      border: 1px solid #ecdfe3;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #5a4a5a;
+      flex: 0 0 auto;
+      transition: background-color var(--transition);
+    }
+
+    .panel-toggle:hover {
+      background: #f3eaed;
+    }
+
+    .panel-toggle-icon {
+      display: inline-block;
+      transition: transform var(--transition);
+      margin-left: 6px;
+      font-size: 0.75rem;
+    }
+
+    .places-panel.collapsed .panel-toggle-icon {
+      transform: rotate(180deg);
+    }
+
+    .panel-body {
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 10px;
+      flex: 1 1 auto;
+      min-height: 0;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .places-panel.collapsed .panel-body {
+      display: none;
+    }
+
+    .places-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .place-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      width: 100%;
+      text-align: left;
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      background: #fff;
+      transition: background-color var(--transition), border-color var(--transition), transform var(--transition), box-shadow var(--transition);
+    }
+
+    .place-item:hover {
+      background: #fbf6f7;
+      border-color: #f0e2e6;
+      transform: translateY(-1px);
+    }
+
+    .place-item.is-active {
+      background: #f4fbfe;
+      border-color: #cde7f3;
+      box-shadow: inset 0 0 0 1px #cde7f3;
+    }
+
+    .place-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #fff0f3 0%, #fde6ea 100%);
+      border: 1px solid #f3d7de;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      position: relative;
+      font-size: 1.2rem;
+      line-height: 1;
+    }
+
+    .place-index {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--sky);
+      color: #fff;
+      font-size: 0.66rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 6px rgba(90, 169, 207, 0.35);
+    }
+
+    .place-text {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .place-date {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #6e93a8;
+      margin-bottom: 3px;
+      text-transform: uppercase;
+    }
+
+    .place-name {
+      display: block;
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: #3f3341;
+      line-height: 1.3;
+      margin-bottom: 4px;
+    }
+
+    .place-preview {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      line-height: 1.45;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .empty-state {
+      padding: 22px 16px;
+      text-align: center;
+      color: var(--ink-muted);
+      font-size: 0.9rem;
+      line-height: 1.6;
+    }
+
+    .empty-state .empty-icon {
+      font-size: 1.8rem;
+      display: block;
+      margin-bottom: 8px;
+    }
+
+    /* Desktop layout: side panel */
+    @media (min-width: 900px) {
+      .header-card {
+        top: 20px;
+        left: 20px;
+        right: auto;
+        width: min(420px, calc(100vw - 420px));
+      }
+
+      .map-controls {
+        top: 20px;
+        right: 360px;
+      }
+
+      .places-panel {
+        top: 20px;
+        right: 20px;
+        bottom: 20px;
+        width: 320px;
+        border-radius: var(--radius);
+      }
+
+      .panel-toggle .panel-toggle-label {
+        display: inline;
+      }
+    }
+
+    /* Mobile layout: bottom sheet */
+    @media (max-width: 899px) {
+      .header-card {
+        top: 12px;
+        left: 12px;
+        right: 12px;
+        max-width: none;
+        padding: 12px 14px;
+      }
+
+      .title {
+        font-size: 1.45rem;
+      }
+
+      .subtitle {
+        max-width: none;
+        font-size: 0.86rem;
+      }
+
+      .map-controls {
+        top: auto;
+        right: 12px;
+        bottom: calc(min(42vh, 340px) + 16px);
+        gap: 8px;
+      }
+
+      .places-panel.collapsed ~ .map-controls,
+      .app.panel-collapsed .map-controls {
+        bottom: 88px;
+      }
+
+      .control-btn {
+        padding: 10px 12px;
+        font-size: 0.8rem;
+      }
+
+      .places-panel {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        height: min(42vh, 340px);
+        border-radius: 20px;
+      }
+
+      .places-panel.collapsed {
+        height: auto;
+      }
+
+      .panel-body {
+        max-height: calc(min(42vh, 340px) - 72px);
+      }
+    }
+
+    @media (max-width: 420px) {
+      .control-btn-label {
+        display: none;
+      }
+      .control-btn {
+        min-width: 44px;
+        padding: 10px;
+      }
+      .header-accent {
+        width: 36px;
+        height: 36px;
+      }
+    }
+
+    /* Leaflet popup styling */
+    .leaflet-popup-content-wrapper {
+      border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(61, 50, 64, 0.18);
+      border: 1px solid rgba(142, 202, 230, 0.25);
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .leaflet-popup-content {
+      margin: 0;
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.45;
+      width: 280px !important;
+    }
+
+    .leaflet-popup-tip {
+      box-shadow: 0 4px 10px rgba(61, 50, 64, 0.10);
+    }
+
+    .leaflet-popup-close-button {
+      width: 30px !important;
+      height: 30px !important;
+      font-size: 20px !important;
+      line-height: 30px !important;
+      color: #6a5f6b !important;
+      top: 6px !important;
+      right: 6px !important;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.75) !important;
+      z-index: 10;
+    }
+
+    .leaflet-popup-close-button:hover {
+      color: #3d3240 !important;
+      background: #fff !important;
+    }
+
+    .popup-card {
+      background: #fffaf8;
+    }
+
+    .popup-photo-wrap {
+      width: 100%;
+      height: 150px;
+      background: linear-gradient(135deg, #fde8ec 0%, #eaf6fb 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .popup-photo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .popup-photo-emoji {
+      font-size: 3rem;
+      line-height: 1;
+      filter: drop-shadow(0 4px 8px rgba(61,50,64,0.10));
+    }
+
+    .popup-body {
+      padding: 14px 16px 16px 16px;
+    }
+
+    .popup-date {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: #6e93a8;
+      margin-bottom: 5px;
+    }
+
+    .popup-title {
+      margin: 0 0 8px 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.2rem;
+      line-height: 1.25;
+      color: #3a2d3a;
+      padding-right: 18px;
+    }
+
+    .popup-memory {
+      margin: 0;
+      font-size: 0.86rem;
+      line-height: 1.65;
+      color: #5f5561;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+
+    .popup-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 12px;
+      padding: 8px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #4a88a8;
+      background: #f0f8fc;
+      border: 1px solid #d8ebf5;
+      border-radius: 10px;
+      text-decoration: none;
+      transition: background-color var(--transition), color var(--transition);
+    }
+
+    .popup-link:hover {
+      background: #e8f4fa;
+      color: #35708f;
+    }
+
+    /* Custom marker */
+    .heart-marker {
+      background: transparent;
+      border: none;
+    }
+
+    .heart-marker-inner {
+      position: relative;
+      width: 44px;
+      height: 54px;
+      transform-origin: 50% 100%;
+      transition: transform 180ms ease, filter 180ms ease;
+      filter: drop-shadow(0 4px 8px rgba(61, 50, 64, 0.22));
+      cursor: pointer;
+    }
+
+    .heart-marker-inner:hover,
+    .heart-marker.is-active .heart-marker-inner {
+      transform: translateY(-4px) scale(1.06);
+      filter: drop-shadow(0 8px 14px rgba(61, 50, 64, 0.28));
+    }
+
+    .heart-marker-pin {
+      position: absolute;
+      inset: 0;
+    }
+
+    .heart-marker-emoji {
+      position: absolute;
+      top: 9px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 16px;
+      line-height: 1;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .heart-marker-index {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 3px;
+      border-radius: 999px;
+      background: #5aa9cf;
+      color: #fff;
+      font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      font-size: 0.62rem;
+      font-weight: 800;
+      line-height: 18px;
+      text-align: center;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 5px rgba(61,50,64,0.18);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .heart-marker.is-active .heart-marker-index {
+      background: #e8899c;
+    }
+
+    /* Fallback (no Leaflet) */
+    .fallback {
+      min-height: 100vh;
+      padding: 24px 16px 40px 16px;
+      background: linear-gradient(180deg, #eef8fd 0%, #fff6f7 100%);
+      overflow: auto;
+    }
+
+    .fallback-card {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid rgba(142, 202, 230, 0.35);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      padding: 24px;
+    }
+
+    .fallback-notice {
+      margin: 14px 0 20px 0;
+      padding: 14px 16px;
+      background: #fff6e8;
+      border: 1px solid #f2dfbf;
+      border-radius: 12px;
+      color: #6a5638;
+      font-size: 0.92rem;
+      line-height: 1.6;
+    }
+
+    .fallback-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 14px;
+    }
+
+    .fallback-item {
+      padding: 16px;
+      border-radius: 16px;
+      background: #fff;
+      border: 1px solid #efe3e6;
+    }
+
+    .fallback-item h2 {
+      margin: 4px 0 8px 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.15rem;
+      color: #3a2d3a;
+    }
+
+    .fallback-item p {
+      margin: 0 0 8px 0;
+      color: #5f5561;
+      line-height: 1.65;
+      font-size: 0.92rem;
+    }
+
+    .fallback-item .fallback-meta {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #6e93a8;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+      margin-bottom: 2px;
+    }
+
+    /* Reduced motion */
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+      .heart-marker-inner:hover,
+      .heart-marker.is-active .heart-marker-inner {
+        transform: none;
+      }
+      .place-item:hover {
+        transform: none;
+      }
+      .control-btn:hover {
+        transform: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app" class="app" aria-label="Mapa de lugares especiales">
+    <div id="map" role="region" aria-label="Mapa interactivo" tabindex="0"></div>
+
+    <header class="header-card">
+      <div class="header-top">
+        <div>
+          <p class="eyebrow">
+            <svg class="eyebrow-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+              <path d="M12 21s-7.5-4.35-10.2-8.7C.33 9.96 1.02 7.2 2.82 5.4 4.02 4.2 5.64 3.54 7.32 3.6c1.74.06 3.36.84 4.68 2.16C13.32 4.44 14.94 3.66 16.68 3.6c1.68-.06 3.3.6 4.5 1.8 1.8 1.8 2.49 4.56 1.02 6.9C19.5 16.65 12 21 12 21Z" fill="#f4b6c2" stroke="#e89aaa" stroke-width="1.2"/>
+            </svg>
+            Un rincón para dos
+          </p>
+          <h1 class="title" id="page-title">Nuestros lugares</h1>
+          <p class="subtitle" id="page-subtitle">Un mapa de los sitios que hemos compartido.</p>
+        </div>
+        <svg class="header-accent" viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">
+          <ellipse cx="20" cy="22" rx="7" ry="6" fill="currentColor" fill-opacity="0.55"/>
+          <ellipse cx="44" cy="22" rx="7" ry="6" fill="currentColor" fill-opacity="0.55"/>
+          <ellipse cx="14" cy="38" rx="6" ry="5.5" fill="currentColor" fill-opacity="0.45"/>
+          <ellipse cx="50" cy="38" rx="6" ry="5.5" fill="currentColor" fill-opacity="0.45"/>
+          <path d="M32 54c-9 0-18-6.5-18-15.5 0-7 6.2-12.5 14.2-13.3 1.3-.1 2.6-.1 3.8 0 1.2-.1 2.5-.1 3.8 0C43.8 26 50 31.5 50 38.5 50 47.5 41 54 32 54Z" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-opacity="0.55" stroke-width="1.5"/>
+          <path d="M28 41.5c0-1.7 1.8-3 4-3s4 1.3 4 3c0 2.2-2.2 4-4 5-1.8-1-4-2.8-4-5Z" fill="#e8899c"/>
+        </svg>
+      </div>
+      <div class="header-meta">
+        <span class="count-pill"><span class="count-dot" aria-hidden="true"></span><span id="place-count">0 lugares</span></span>
+      </div>
+    </header>
+
+    <div class="map-controls" aria-label="Controles del mapa">
+      <button type="button" class="control-btn" id="btn-fit" aria-label="Ver todos los lugares en el mapa">
+        <span class="control-icon" aria-hidden="true">♡</span>
+        <span class="control-btn-label">Ver todos</span>
+      </button>
+      <button type="button" class="control-btn" id="btn-route" aria-pressed="true" aria-label="Mostrar u ocultar la ruta entre lugares">
+        <span class="control-icon" aria-hidden="true">〰</span>
+        <span class="control-btn-label" id="btn-route-label">Ocultar ruta</span>
+      </button>
+    </div>
+
+    <section class="places-panel" id="places-panel" aria-label="Lista de lugares">
+      <div class="panel-header">
+        <div class="panel-title-wrap">
+          <h2 class="panel-title"><span aria-hidden="true">📍</span> Nuestros momentos</h2>
+          <p class="panel-sub" id="panel-sub">Toca un lugar para verlo en el mapa.</p>
+        </div>
+        <button type="button" class="panel-toggle" id="panel-toggle" aria-expanded="true" aria-controls="panel-body">
+          <span class="panel-toggle-label" id="panel-toggle-label">Ocultar</span>
+          <span class="panel-toggle-icon" aria-hidden="true">▾</span>
+        </button>
+      </div>
+      <div class="panel-body" id="panel-body">
+        <ul class="places-list" id="places-list" aria-label="Lugares guardados">
+          <!-- Items rendered by JavaScript -->
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <noscript>
+    <div class="fallback" style="position:fixed;inset:0;z-index:9999;overflow:auto;">
+      <div class="fallback-card">
+        <h1 style="font-family:Georgia,'Times New Roman',serif;margin-top:0;">Nuestros lugares</h1>
+        <p class="fallback-notice">Este mapa interactivo necesita JavaScript para funcionar. Activa JavaScript para ver el mapa, o edita el archivo para consultar la lista de lugares en la configuración.</p>
+      </div>
+    </div>
+  </noscript>
+
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+  <script>
+    /**
+     * ============================================================
+     * CONFIGURATION (EDIT THIS BLOCK)
+     * ============================================================
+     * Replace the example values with your real information.
+     *
+     * How to get coordinates (lat/lng) from Google Maps:
+     *   1. Open Google Maps and find the place.
+     *   2. Right-click the exact spot on the map.
+     *   3. Click the coordinates shown at the top of the menu
+     *      (they are copied to your clipboard).
+     *   4. Paste them here as lat and lng numbers.
+     *      Example: 19.4326, -99.1332
+     *
+     * Dates use ISO format: "YYYY-MM-DD" (example: "2024-03-15").
+     * Entries are drawn and connected in the order they appear below.
+     * Tip: order them chronologically to tell your story in time order.
+     *
+     * Photos (optional):
+     *   - Put image files inside the assets/ folder.
+     *   - Set photo to a relative path like "assets/cafe.jpg".
+     *   - Leave photo as "" to show the emoji instead.
+     */
+    const CONFIG = {
+      title: "Nuestros lugares",
+      subtitle: "Un mapa de los sitios que hemos compartido.",
+      yourName: "Tu nombre",
+      partnerName: "Mi persona favorita",
+      map: {
+        initialZoom: 13,
+        maxZoom: 19,
+        fitBoundsPadding: 48
+      },
+      places: [
+        {
+          title: "Café donde nos conocimos (ejemplo)",
+          date: "2024-03-15",
+          lat: 19.4326,
+          lng: -99.1332,
+          emoji: "☕",
+          memory: "Reemplaza este texto por el recuerdo real de ese día. Aquí puedes escribir qué pasó, qué sentiste o cualquier detalle que quieras guardar.",
+          photo: ""
+        },
+        {
+          title: "Nuestra primera cita (ejemplo)",
+          date: "2024-04-02",
+          lat: 19.4270,
+          lng: -99.1677,
+          emoji: "🌹",
+          memory: "Un ejemplo de otro momento especial. Cambia el lugar, la fecha y la historia para que coincidan con la suya.",
+          photo: ""
+        },
+        {
+          title: "Paseo inolvidable (ejemplo)",
+          date: "2024-05-20",
+          lat: 19.4204,
+          lng: -99.1819,
+          emoji: "✨",
+          memory: "Este es un tercer ejemplo para mostrar cómo se ve la ruta en el mapa. Puedes agregar más lugares o borrar los que no necesites.",
+          photo: ""
+        }
+      ]
+    };
+
+    /* ============================================================
+     * APPLICATION CODE (no need to edit below)
+     * ============================================================ */
+
+    (function () {
+      "use strict";
+
+      var MONTHS_ES = [
+        "enero", "febrero", "marzo", "abril", "mayo", "junio",
+        "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
+      ];
+
+      var state = {
+        map: null,
+        markers: [],
+        polyline: null,
+        routeVisible: true,
+        activeIndex: -1,
+        reducedMotion: false
+      };
+
+      function escapeHTML(value) {
+        return String(value == null ? "" : value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function safeText(value, fallback) {
+        var text = String(value == null ? "" : value).trim();
+        return text ? text : (fallback || "");
+      }
+
+      function safeEmoji(value) {
+        var text = safeText(value, "❤");
+        // Limit length to avoid layout breakage from long strings.
+        return text.length > 8 ? text.slice(0, 8) : text;
+      }
+
+      function isValidCoord(lat, lng) {
+        return typeof lat === "number" && typeof lng === "number" &&
+          isFinite(lat) && isFinite(lng) &&
+          lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+      }
+
+      function parseISODate(dateStr) {
+        var raw = safeText(dateStr, "");
+        if (!raw) return null;
+        var match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (!match) return null;
+        var year = Number(match[1]);
+        var month = Number(match[2]);
+        var day = Number(match[3]);
+        if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+        var d = new Date(Date.UTC(year, month - 1, day));
+        if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+          return null;
+        }
+        return { year: year, month: month, day: day };
+      }
+
+      function formatDateSpanish(dateStr) {
+        var parsed = parseISODate(dateStr);
+        if (!parsed) return "";
+        return parsed.day + " de " + MONTHS_ES[parsed.month - 1] + " de " + parsed.year;
+      }
+
+      function shortPreview(text, maxLen) {
+        var clean = safeText(text, "").replace(/\s+/g, " ").trim();
+        if (!clean) return "Un recuerdo especial.";
+        if (clean.length <= maxLen) return clean;
+        return clean.slice(0, maxLen - 1).trimEnd() + "…";
+      }
+
+      function normalizePlaces(rawPlaces) {
+        if (!Array.isArray(rawPlaces)) return [];
+        var result = [];
+        for (var i = 0; i < rawPlaces.length; i++) {
+          var p = rawPlaces[i];
+          if (!p || typeof p !== "object") continue;
+          var lat = Number(p.lat);
+          var lng = Number(p.lng);
+          if (!isValidCoord(lat, lng)) continue;
+          result.push({
+            index: result.length + 1,
+            title: safeText(p.title, "Lugar especial"),
+            dateRaw: safeText(p.date, ""),
+            dateLabel: formatDateSpanish(p.date),
+            lat: lat,
+            lng: lng,
+            emoji: safeEmoji(p.emoji),
+            memory: safeText(p.memory, "Un momento que vale la pena recordar."),
+            photo: safeText(p.photo, "")
+          });
+        }
+        return result;
+      }
+
+      function getReducedMotion() {
+        try {
+          return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function setDocumentTitle() {
+        var title = safeText(CONFIG.title, "Nuestros lugares");
+        document.title = title;
+        var titleEl = document.getElementById("page-title");
+        var subtitleEl = document.getElementById("page-subtitle");
+        if (titleEl) titleEl.textContent = title;
+        if (subtitleEl) subtitleEl.textContent = safeText(CONFIG.subtitle, "Un mapa de los sitios que hemos compartido.");
+      }
+
+      function updateCount(count) {
+        var el = document.getElementById("place-count");
+        if (!el) return;
+        el.textContent = count === 1 ? "1 lugar" : count + " lugares";
+      }
+
+      function buildMarkerIcon(place, active) {
+        var emoji = escapeHTML(place.emoji);
+        var index = escapeHTML(String(place.index));
+        var activeClass = active ? " is-active" : "";
+        var pinColor = active ? "#f2a7ba" : "#f4b6c2";
+        var pinStroke = active ? "#de8ea3" : "#e8a7b7";
+        var innerColor = active ? "#fff3f6" : "#fff7f9";
+        var html =
+          '<div class="heart-marker-inner">' +
+            '<svg class="heart-marker-pin" viewBox="0 0 44 54" aria-hidden="true" focusable="false">' +
+              '<path d="M22 52C22 52 4 36.5 4 22.5C4 12.8 11.8 5 21.5 5C25.4 5 29 6.3 31.8 8.5C34.6 6.3 38.2 5 42.1 5C42.4 5 42.7 5 43 5C34.1 5.6 27 12.9 27 22C27 33.8 38.5 46.2 22 52Z" fill="none"/>' +
+              '<path d="M22 53C22 53 2 36 2 21.5C2 10.7 10.7 2 21.5 2C25.9 2 30 3.5 33.2 6.1C36.4 3.5 40.5 2 44.9 2C44.9 2 44.9 2 44.9 2C38.2 2 32.2 5.5 28.8 10.8C27.2 9.2 25 8 22.5 7.2C11.4 7.2 2 16.1 2 21.5C2 21.5 2 21.5 2 21.5" fill="none"/>' +
+              '<path d="M22 51C22 51 3.5 35.5 3.5 21.8C3.5 11.7 11.6 3.5 21.8 3.5C26 3.5 29.9 4.9 33 7.4C36.1 4.9 40 3.5 44.2 3.5C46.5 3.5 48.7 4 50.7 4.9C47.2 2.4 42.9 1 38.2 1.5C34.7 1.9 31.5 3.4 29 5.7C26.5 3.4 23.3 1.9 19.8 1.5C9.6 0.4 1 8.3 1 18.8C1 34.2 18.5 49 22 51Z" fill="none"/>' +
+              '<path d="M22 52 C22 52 4 36 4 22 C4 12.2 11.8 4.5 21.5 4.5 C25.6 4.5 29.3 5.9 32.2 8.3 C35.1 5.9 38.8 4.5 42.9 4.5 C52.4 4.5 60 12.2 60 22 C60 36 42 52 42 52 L32 60 Z" transform="translate(-10,-4) scale(0.87)" fill="' + pinColor + '" stroke="' + pinStroke + '" stroke-width="1.5" stroke-linejoin="round"/>' +
+              '<circle cx="22" cy="20" r="11.5" fill="' + innerColor + '" stroke="rgba(255,255,255,0.9)" stroke-width="1.2"/>' +
+            '</svg>' +
+            '<span class="heart-marker-emoji" aria-hidden="true">' + emoji + '</span>' +
+            '<span class="heart-marker-index" aria-hidden="true">' + index + '</span>' +
+          '</div>';
+
+        return L.divIcon({
+          className: "heart-marker" + activeClass,
+          html: html,
+          iconSize: [44, 54],
+          iconAnchor: [22, 52],
+          popupAnchor: [0, -48]
+        });
+      }
+
+      function buildPopupHTML(place) {
+        var title = escapeHTML(place.title);
+        var memory = escapeHTML(place.memory);
+        var dateLabel = escapeHTML(place.dateLabel);
+        var emoji = escapeHTML(place.emoji);
+        var photo = safeText(place.photo, "");
+        var hasPhoto = photo.length > 0;
+        var directionsUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(place.lat + "," + place.lng);
+
+        var photoBlock = "";
+        if (hasPhoto) {
+          var safeSrc = escapeHTML(photo);
+          photoBlock =
+            '<div class="popup-photo-wrap">' +
+              '<img class="popup-photo" src="' + safeSrc + '" alt="Foto de ' + title + '" loading="lazy" ' +
+                'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\';">' +
+              '<span class="popup-photo-emoji" style="display:none;" aria-hidden="true">' + emoji + '</span>' +
+            '</div>';
+        } else {
+          photoBlock =
+            '<div class="popup-photo-wrap">' +
+              '<span class="popup-photo-emoji" aria-hidden="true">' + emoji + '</span>' +
+            '</div>';
+        }
+
+        var dateBlock = dateLabel
+          ? '<p class="popup-date">' + dateLabel + '</p>'
+          : '<p class="popup-date">Fecha por definir</p>';
+
+        return (
+          '<article class="popup-card">' +
+            photoBlock +
+            '<div class="popup-body">' +
+              dateBlock +
+              '<h3 class="popup-title">' + title + '</h3>' +
+              '<p class="popup-memory">' + memory + '</p>' +
+              '<a class="popup-link" href="' + directionsUrl + '" target="_blank" rel="noopener noreferrer">' +
+                '<span aria-hidden="true">↗</span> Cómo llegar' +
+              '</a>' +
+            '</div>' +
+          '</article>'
+        );
+      }
+
+      function setActivePlace(index) {
+        state.activeIndex = index;
+        for (var i = 0; i < state.markers.length; i++) {
+          var entry = state.markers[i];
+          var isActive = entry.data.index === index;
+          entry.marker.setIcon(buildMarkerIcon(entry.data, isActive));
+          var el = entry.marker.getElement();
+          if (el) {
+            if (isActive) {
+              el.classList.add("is-active");
+            } else {
+              el.classList.remove("is-active");
+            }
+          }
+        }
+        var items = document.querySelectorAll(".place-item");
+        for (var j = 0; j < items.length; j++) {
+          var item = items[j];
+          var itemIndex = Number(item.getAttribute("data-index"));
+          var active = itemIndex === index;
+          item.classList.toggle("is-active", active);
+          item.setAttribute("aria-current", active ? "true" : "false");
+        }
+      }
+
+      function scrollActiveIntoView(index) {
+        var item = document.querySelector('.place-item[data-index="' + index + '"]');
+        if (item && typeof item.scrollIntoView === "function") {
+          try {
+            item.scrollIntoView({ block: "nearest", behavior: state.reducedMotion ? "auto" : "smooth" });
+          } catch (e) {
+            item.scrollIntoView();
+          }
+        }
+      }
+
+      function openPlace(index, options) {
+        var opts = options || {};
+        var entry = null;
+        for (var i = 0; i < state.markers.length; i++) {
+          if (state.markers[i].data.index === index) {
+            entry = state.markers[i];
+            break;
+          }
+        }
+        if (!entry || !state.map) return;
+
+        setActivePlace(index);
+        if (opts.scrollList) {
+          scrollActiveIntoView(index);
+        }
+
+        var targetLatLng = [entry.data.lat, entry.data.lng];
+        var shouldFly = opts.pan !== false;
+
+        if (shouldFly) {
+          var currentZoom = state.map.getZoom();
+          var targetZoom = currentZoom < 15 ? 15 : currentZoom;
+          var useAnimate = !state.reducedMotion;
+          if (typeof state.map.flyTo === "function") {
+            state.map.flyTo(targetLatLng, targetZoom, { animate: useAnimate, duration: 0.8 });
+          } else {
+            state.map.setView(targetLatLng, targetZoom, { animate: useAnimate });
+          }
+        }
+
+        // Open popup after movement starts; Leaflet handles this fine.
+        entry.marker.openPopup();
+      }
+
+      function renderList(places) {
+        var list = document.getElementById("places-list");
+        if (!list) return;
+        list.innerHTML = "";
+
+        if (!places.length) {
+          var empty = document.createElement("li");
+          empty.className = "empty-state";
+          empty.innerHTML = '<span class="empty-icon" aria-hidden="true">🗺️</span>' +
+            'Todavía no hay lugares para mostrar.<br>Agrega puntos en la configuración para comenzar.';
+          list.appendChild(empty);
+          return;
+        }
+
+        for (var i = 0; i < places.length; i++) {
+          (function (place) {
+            var li = document.createElement("li");
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "place-item";
+            btn.setAttribute("data-index", String(place.index));
+            btn.setAttribute("aria-label", "Ver lugar " + place.index + ": " + place.title);
+            btn.setAttribute("aria-current", "false");
+
+            var badge = document.createElement("span");
+            badge.className = "place-badge";
+            badge.setAttribute("aria-hidden", "true");
+            badge.innerHTML = '<span>' + escapeHTML(place.emoji) + '</span>' +
+              '<span class="place-index">' + escapeHTML(String(place.index)) + '</span>';
+
+            var textWrap = document.createElement("span");
+            textWrap.className = "place-text";
+
+            var dateEl = document.createElement("span");
+            dateEl.className = "place-date";
+            dateEl.textContent = place.dateLabel || "Fecha por definir";
+
+            var nameEl = document.createElement("span");
+            nameEl.className = "place-name";
+            nameEl.textContent = place.title;
+
+            var previewEl = document.createElement("span");
+            previewEl.className = "place-preview";
+            previewEl.textContent = shortPreview(place.memory, 72);
+
+            textWrap.appendChild(dateEl);
+            textWrap.appendChild(nameEl);
+            textWrap.appendChild(previewEl);
+            btn.appendChild(badge);
+            btn.appendChild(textWrap);
+
+            btn.addEventListener("click", function () {
+              openPlace(place.index, { pan: true, scrollList: false });
+            });
+
+            li.appendChild(btn);
+            list.appendChild(li);
+          })(places[i]);
+        }
+      }
+
+      function fitAllBounds(places) {
+        if (!state.map || !places.length) return;
+        if (places.length === 1) {
+          var only = places[0];
+          var zoom = Math.min(15, getMaxZoom());
+          state.map.setView([only.lat, only.lng], zoom, { animate: !state.reducedMotion });
+          return;
+        }
+        var bounds = L.latLngBounds(places.map(function (p) { return [p.lat, p.lng]; }));
+        var padding = getFitPadding();
+        state.map.fitBounds(bounds, {
+          padding: [padding, padding],
+          maxZoom: Math.min(16, getMaxZoom()),
+          animate: !state.reducedMotion
+        });
+      }
+
+      function getMaxZoom() {
+        var configured = Number(CONFIG.map && CONFIG.map.maxZoom);
+        if (isFinite(configured) && configured > 0) return configured;
+        return 19;
+      }
+
+      function getInitialZoom() {
+        var configured = Number(CONFIG.map && CONFIG.map.initialZoom);
+        if (isFinite(configured) && configured > 0) return configured;
+        return 13;
+      }
+
+      function getFitPadding() {
+        var configured = Number(CONFIG.map && CONFIG.map.fitBoundsPadding);
+        if (isFinite(configured) && configured >= 0) return configured;
+        return 48;
+      }
+
+      function updateRouteButton() {
+        var btn = document.getElementById("btn-route");
+        var label = document.getElementById("btn-route-label");
+        if (!btn || !label) return;
+        btn.setAttribute("aria-pressed", state.routeVisible ? "true" : "false");
+        label.textContent = state.routeVisible ? "Ocultar ruta" : "Mostrar ruta";
+      }
+
+      function toggleRoute() {
+        if (!state.map || !state.polyline) return;
+        state.routeVisible = !state.routeVisible;
+        if (state.routeVisible) {
+          state.polyline.addTo(state.map);
+        } else {
+          state.map.removeLayer(state.polyline);
+        }
+        updateRouteButton();
+      }
+
+      function setupPanelToggle() {
+        var panel = document.getElementById("places-panel");
+        var toggle = document.getElementById("panel-toggle");
+        var label = document.getElementById("panel-toggle-label");
+        var app = document.getElementById("app");
+        if (!panel || !toggle || !label) return;
+
+        function setCollapsed(collapsed) {
+          panel.classList.toggle("collapsed", collapsed);
+          toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+          label.textContent = collapsed ? "Mostrar" : "Ocultar";
+          if (app) {
+            app.classList.toggle("panel-collapsed", collapsed);
+          }
+        }
+
+        toggle.addEventListener("click", function () {
+          var collapsed = panel.classList.contains("collapsed");
+          setCollapsed(!collapsed);
+        });
+
+        // Start expanded on desktop, collapsed on small screens to reveal the map.
+        var startCollapsed = window.innerWidth < 900;
+        setCollapsed(startCollapsed);
+      }
+
+      function showFallback(places, reason) {
+        var app = document.getElementById("app");
+        if (!app) return;
+        var title = escapeHTML(safeText(CONFIG.title, "Nuestros lugares"));
+        var subtitle = escapeHTML(safeText(CONFIG.subtitle, "Un mapa de los sitios que hemos compartido."));
+        var reasonText = escapeHTML(safeText(reason, "No se pudo cargar el mapa interactivo."));
+
+        var itemsHTML = "";
+        if (places.length) {
+          itemsHTML = '<ul class="fallback-list">' + places.map(function (p) {
+            var date = p.dateLabel ? escapeHTML(p.dateLabel) : "Fecha por definir";
+            var mapsUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.lat + "," + p.lng);
+            return (
+              '<li class="fallback-item">' +
+                '<p class="fallback-meta">' + date + ' · Lugar ' + escapeHTML(String(p.index)) + '</p>' +
+                '<h2>' + escapeHTML(p.emoji) + ' ' + escapeHTML(p.title) + '</h2>' +
+                '<p>' + escapeHTML(p.memory) + '</p>' +
+                '<a class="popup-link" href="' + mapsUrl + '" target="_blank" rel="noopener noreferrer">' +
+                  '<span aria-hidden="true">↗</span> Cómo llegar' +
+                '</a>' +
+              '</li>'
+            );
+          }).join("") + '</ul>';
+        } else {
+          itemsHTML = '<p class="empty-state"><span class="empty-icon" aria-hidden="true">🗺️</span>No hay lugares configurados por ahora.</p>';
+        }
+
+        app.innerHTML =
+          '<div class="fallback">' +
+            '<div class="fallback-card">' +
+              '<p class="eyebrow"><span aria-hidden="true">♡</span> Un rincón para dos</p>' +
+              '<h1 class="title" style="margin-top:0;">' + title + '</h1>' +
+              '<p class="subtitle" style="max-width:none;">' + subtitle + '</p>' +
+              '<div class="fallback-notice">' + reasonText + '</div>' +
+              itemsHTML +
+            '</div>' +
+          '</div>';
+        app.style.overflow = "auto";
+        document.body.style.overflow = "auto";
+      }
+
+      function init() {
+        state.reducedMotion = getReducedMotion();
+        setDocumentTitle();
+        var places = normalizePlaces(CONFIG.places);
+        updateCount(places.length);
+
+        if (typeof L === "undefined") {
+          showFallback(places, "No se pudo cargar el mapa interactivo (Leaflet no está disponible). Puedes revisar la conexión o abrir esta página más tarde. Mientras tanto, aquí está la lista de lugares.");
+          return;
+        }
+
+        // Initialize map
+        var initialCenter = places.length ? [places[0].lat, places[0].lng] : [19.4326, -99.1332];
+        var map = L.map("map", {
+          zoomControl: true,
+          preferCanvas: true
+        }).setView(initialCenter, getInitialZoom());
+        state.map = map;
+
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: getMaxZoom(),
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).addTo(map);
+
+        // Move zoom control so it doesn't clash with the header on small screens.
+        map.zoomControl.setPosition("bottomright");
+
+        // Render list (always, even if empty)
+        renderList(places);
+        setupPanelToggle();
+
+        // Markers
+        for (var i = 0; i < places.length; i++) {
+          (function (place) {
+            var marker = L.marker([place.lat, place.lng], {
+              icon: buildMarkerIcon(place, false),
+              riseOnHover: true,
+              keyboard: true,
+              title: place.title
+            });
+
+            marker.bindPopup(buildPopupHTML(place), {
+              maxWidth: 300,
+              minWidth: 260,
+              className: "memory-popup",
+              closeButton: true,
+              autoPan: true,
+              autoPanPadding: [40, 40]
+            });
+
+            marker.on("click", function () {
+              setActivePlace(place.index);
+              scrollActiveIntoView(place.index);
+            });
+
+            marker.addTo(map);
+            state.markers.push({ data: place, marker: marker });
+          })(places[i]);
+        }
+
+        // Polyline (dashed route)
+        if (places.length > 1) {
+          var latLngs = places.map(function (p) { return [p.lat, p.lng]; });
+          state.polyline = L.polyline(latLngs, {
+            color: "#7eb6d5",
+            weight: 3,
+            opacity: 0.85,
+            dashArray: "10 8",
+            lineCap: "round"
+          }).addTo(map);
+          state.routeVisible = true;
+        } else {
+          state.routeVisible = false;
+          var routeBtn = document.getElementById("btn-route");
+          if (routeBtn) {
+            routeBtn.disabled = true;
+            routeBtn.setAttribute("aria-disabled", "true");
+            routeBtn.style.opacity = "0.6";
+            routeBtn.style.cursor = "not-allowed";
+          }
+        }
+        updateRouteButton();
+
+        // Controls
+        var fitBtn = document.getElementById("btn-fit");
+        if (fitBtn) {
+          fitBtn.addEventListener("click", function () {
+            fitAllBounds(places);
+          });
+        }
+
+        var routeToggle = document.getElementById("btn-route");
+        if (routeToggle) {
+          routeToggle.addEventListener("click", function () {
+            toggleRoute();
+          });
+        }
+
+        // Initial view
+        if (places.length > 1) {
+          fitAllBounds(places);
+        } else if (places.length === 1) {
+          fitAllBounds(places);
+        }
+        // If no places, keep default center; list already shows empty state.
+
+        // Keep map sized correctly when panel toggles or window resizes.
+        var resizeTimer = null;
+        window.addEventListener("resize", function () {
+          window.clearTimeout(resizeTimer);
+          resizeTimer = window.setTimeout(function () {
+            if (state.map) state.map.invalidateSize();
+          }, 150);
+        });
+
+        // Invalidate size after initial layout settles.
+        window.setTimeout(function () {
+          if (state.map) state.map.invalidateSize();
+        }, 60);
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>

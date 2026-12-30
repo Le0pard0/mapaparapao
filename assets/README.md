@@ -1,11 +1,11 @@
-# Assets (photos)
+﻿# Assets (photos)
 
 This folder is for optional photos used by the map.
 
 ## How to add a photo
 
 1. Copy an image file into this folder (for example, `cafe.jpg`).
-2. In `index.html`, set the `photo` field for the matching place to the relative path:
+2. In `places.js`, set the `photo` field for the matching place to the relative path:
 
    ```js
    photo: "assets/cafe.jpg"

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -825,7 +825,7 @@
 
     <div class="map-controls" aria-label="Controles del mapa">
       <button type="button" class="control-btn" id="btn-fit" aria-label="Ver todos los lugares en el mapa">
-        <span class="control-icon" aria-hidden="true">♡</span>
+        <span class="control-icon" aria-hidden="true">◎</span>
         <span class="control-btn-label">Ver todos</span>
       </button>
       <button type="button" class="control-btn" id="btn-route" aria-pressed="true" aria-label="Mostrar u ocultar la ruta entre lugares">
@@ -853,40 +853,27 @@
     </section>
   </div>
 
-  <noscript>
+    <noscript>
     <div class="fallback" style="position:fixed;inset:0;z-index:9999;overflow:auto;">
       <div class="fallback-card">
         <h1 style="font-family:Georgia,'Times New Roman',serif;margin-top:0;">Nuestros lugares</h1>
-        <p class="fallback-notice">Este mapa interactivo necesita JavaScript para funcionar. Activa JavaScript para ver el mapa, o edita el archivo para consultar la lista de lugares en la configuración.</p>
+        <p class="fallback-notice">Este mapa interactivo necesita JavaScript para funcionar. Activa JavaScript para ver el mapa, o abre el archivo <strong>places.js</strong> para consultar la lista de lugares.</p>
       </div>
     </div>
   </noscript>
 
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+  <script src="./places.js"></script>
   <script>
     /**
      * ============================================================
      * CONFIGURATION (EDIT THIS BLOCK)
      * ============================================================
-     * Replace the example values with your real information.
+     * This block controls the page title/subtitle and map settings.
      *
-     * How to get coordinates (lat/lng) from Google Maps:
-     *   1. Open Google Maps and find the place.
-     *   2. Right-click the exact spot on the map.
-     *   3. Click the coordinates shown at the top of the menu
-     *      (they are copied to your clipboard).
-     *   4. Paste them here as lat and lng numbers.
-     *      Example: 19.4326, -99.1332
-     *
-     * Dates use ISO format: "YYYY-MM-DD" (example: "2024-03-15").
-     * Entries are drawn and connected in the order they appear below.
-     * Tip: order them chronologically to tell your story in time order.
-     *
-     * Photos (optional):
-     *   - Put image files inside the assets/ folder.
-     *   - Set photo to a relative path like "assets/cafe.jpg".
-     *   - Leave photo as "" to show the emoji instead.
+     * To add, edit, or remove PLACES, open ./places.js instead.
+     * That file is the source of truth for place records.
      */
     const CONFIG = {
       title: "Nuestros lugares",
@@ -897,38 +884,8 @@
         initialZoom: 13,
         maxZoom: 19,
         fitBoundsPadding: 48
-      },
-      places: [
-        {
-          title: "Café donde nos conocimos (ejemplo)",
-          date: "2024-03-15",
-          lat: 19.4326,
-          lng: -99.1332,
-          emoji: "☕",
-          memory: "Reemplaza este texto por el recuerdo real de ese día. Aquí puedes escribir qué pasó, qué sentiste o cualquier detalle que quieras guardar.",
-          photo: ""
-        },
-        {
-          title: "Nuestra primera cita (ejemplo)",
-          date: "2024-04-02",
-          lat: 19.4270,
-          lng: -99.1677,
-          emoji: "🌹",
-          memory: "Un ejemplo de otro momento especial. Cambia el lugar, la fecha y la historia para que coincidan con la suya.",
-          photo: ""
-        },
-        {
-          title: "Paseo inolvidable (ejemplo)",
-          date: "2024-05-20",
-          lat: 19.4204,
-          lng: -99.1819,
-          emoji: "✨",
-          memory: "Este es un tercer ejemplo para mostrar cómo se ve la ruta en el mapa. Puedes agregar más lugares o borrar los que no necesites.",
-          photo: ""
-        }
-      ]
+      }
     };
-
     /* ============================================================
      * APPLICATION CODE (no need to edit below)
      * ============================================================ */
@@ -965,7 +922,7 @@
       }
 
       function safeEmoji(value) {
-        var text = safeText(value, "❤");
+        var text = safeText(value, "â¤");
         // Limit length to avoid layout breakage from long strings.
         return text.length > 8 ? text.slice(0, 8) : text;
       }
@@ -1002,7 +959,7 @@
         var clean = safeText(text, "").replace(/\s+/g, " ").trim();
         if (!clean) return "Un recuerdo especial.";
         if (clean.length <= maxLen) return clean;
-        return clean.slice(0, maxLen - 1).trimEnd() + "…";
+        return clean.slice(0, maxLen - 1).trimEnd() + "â€¦";
       }
 
       function normalizePlaces(rawPlaces) {
@@ -1118,7 +1075,7 @@
               '<h3 class="popup-title">' + title + '</h3>' +
               '<p class="popup-memory">' + memory + '</p>' +
               '<a class="popup-link" href="' + directionsUrl + '" target="_blank" rel="noopener noreferrer">' +
-                '<span aria-hidden="true">↗</span> Cómo llegar' +
+                '<span aria-hidden="true">â†—</span> Cómo llegar' +
               '</a>' +
             '</div>' +
           '</article>'
@@ -1195,7 +1152,7 @@
         entry.marker.openPopup();
       }
 
-      function renderList(places) {
+      function renderList(places, loadError) {
         var list = document.getElementById("places-list");
         if (!list) return;
         list.innerHTML = "";
@@ -1203,8 +1160,13 @@
         if (!places.length) {
           var empty = document.createElement("li");
           empty.className = "empty-state";
-          empty.innerHTML = '<span class="empty-icon" aria-hidden="true">🗺️</span>' +
-            'Todavía no hay lugares para mostrar.<br>Agrega puntos en la configuración para comenzar.';
+          if (loadError) {
+            empty.innerHTML = '<span class="empty-icon" aria-hidden="true">⚠️</span>' +
+              escapeHTML(loadError);
+          } else {
+            empty.innerHTML = '<span class="empty-icon" aria-hidden="true">🗺️</span>' +
+              'Todavía no hay lugares para mostrar.<br>Agrega puntos en <strong>places.js</strong> para comenzar.';
+          }
           list.appendChild(empty);
           return;
         }
@@ -1350,23 +1312,23 @@
             var mapsUrl = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.lat + "," + p.lng);
             return (
               '<li class="fallback-item">' +
-                '<p class="fallback-meta">' + date + ' · Lugar ' + escapeHTML(String(p.index)) + '</p>' +
+                '<p class="fallback-meta">' + date + ' Â· Lugar ' + escapeHTML(String(p.index)) + '</p>' +
                 '<h2>' + escapeHTML(p.emoji) + ' ' + escapeHTML(p.title) + '</h2>' +
                 '<p>' + escapeHTML(p.memory) + '</p>' +
                 '<a class="popup-link" href="' + mapsUrl + '" target="_blank" rel="noopener noreferrer">' +
-                  '<span aria-hidden="true">↗</span> Cómo llegar' +
+                  '<span aria-hidden="true">â†—</span> Cómo llegar' +
                 '</a>' +
               '</li>'
             );
           }).join("") + '</ul>';
         } else {
-          itemsHTML = '<p class="empty-state"><span class="empty-icon" aria-hidden="true">🗺️</span>No hay lugares configurados por ahora.</p>';
+          itemsHTML = '<p class="empty-state"><span class="empty-icon" aria-hidden="true">ðŸ—ºï¸</span>No hay lugares configurados por ahora.</p>';
         }
 
         app.innerHTML =
           '<div class="fallback">' +
             '<div class="fallback-card">' +
-              '<p class="eyebrow"><span aria-hidden="true">♡</span> Un rincón para dos</p>' +
+              '<p class="eyebrow"><span aria-hidden="true">â™¡</span> Un rincón para dos</p>' +
               '<h1 class="title" style="margin-top:0;">' + title + '</h1>' +
               '<p class="subtitle" style="max-width:none;">' + subtitle + '</p>' +
               '<div class="fallback-notice">' + reasonText + '</div>' +
@@ -1377,14 +1339,28 @@
         document.body.style.overflow = "auto";
       }
 
+      function getPlacesSource() {
+        var source = window.PLACES;
+        if (!Array.isArray(source)) {
+          return { places: [], error: "No se pudo cargar la lista de lugares. Revisa que el archivo places.js esté junto a index.html y que contenga una lista válida." };
+        }
+        return { places: normalizePlaces(source), error: "" };
+      }
+
       function init() {
         state.reducedMotion = getReducedMotion();
         setDocumentTitle();
-        var places = normalizePlaces(CONFIG.places);
+        var sourceResult = getPlacesSource();
+        var places = sourceResult.places;
+        var placesLoadError = sourceResult.error;
         updateCount(places.length);
 
         if (typeof L === "undefined") {
-          showFallback(places, "No se pudo cargar el mapa interactivo (Leaflet no está disponible). Puedes revisar la conexión o abrir esta página más tarde. Mientras tanto, aquí está la lista de lugares.");
+          var fallbackReason = "No se pudo cargar el mapa interactivo (Leaflet no está disponible). Puedes revisar la conexión o abrir esta página más tarde. Mientras tanto, aquí está la lista de lugares.";
+          if (placesLoadError) {
+            fallbackReason = placesLoadError;
+          }
+          showFallback(places, fallbackReason);
           return;
         }
 
@@ -1405,7 +1381,7 @@
         map.zoomControl.setPosition("bottomright");
 
         // Render list (always, even if empty)
-        renderList(places);
+        renderList(places, placesLoadError);
         setupPanelToggle();
 
         // Markers
@@ -1507,3 +1483,11 @@
   </script>
 </body>
 </html>
+
+
+
+
+
+
+
+
